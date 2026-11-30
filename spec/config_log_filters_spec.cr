@@ -22,7 +22,7 @@ module PlaceOS::Auth
         c.bind "*", :info, backend
       end
 
-      handler = ActionController::LogHandler.new(LOG_FILTERS, ms: true)
+      handler = RequestLogHandler.new(LOG_FILTERS, ms: true)
       handler.next = ->(_ctx : HTTP::Server::Context) { }
 
       request = HTTP::Request.new("POST", resource)

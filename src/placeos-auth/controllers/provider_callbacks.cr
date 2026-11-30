@@ -148,6 +148,7 @@ module PlaceOS::Auth
                  unless strat && strat.authority_id == authority.id
                    raise ::MultiAuth::Exception.new("unknown saml strategy")
                  end
+                 Log.context.set(auth_id: strat.id)
 
                  verifiable, trusted_cert = saml_assertion_verifiable(strat, params["SAMLResponse"]?)
                  unless verifiable

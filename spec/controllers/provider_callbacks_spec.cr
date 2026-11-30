@@ -156,14 +156,18 @@ module PlaceOS::Auth
         kickoff_data = kickoff.call(strat.id.as(String))
 
         # IdP returns via the path-form callback (B2C style).
-        result = client.get(
-          "/auth/oauth2/callback/#{URI.encode_www_form(strat.id.as(String))}?code=test-code&state=#{kickoff_data[:state]}",
-          headers: HTTP::Headers{
-            "Host"   => "localhost",
-            "Cookie" => kickoff_data[:cookie],
-          },
-        )
-        result.status_code.should eq 303
+        ::Log.with_context do
+          ::Log.context.clear
+          result = client.get(
+            "/auth/oauth2/callback/#{URI.encode_www_form(strat.id.as(String))}?code=test-code&state=#{kickoff_data[:state]}",
+            headers: HTTP::Headers{
+              "Host"   => "localhost",
+              "Cookie" => kickoff_data[:cookie],
+            },
+          )
+          result.status_code.should eq 303
+          ::Log.context.metadata[:auth_id].raw.should eq strat.id
+        end
       ensure
         strat.try &.destroy
       end

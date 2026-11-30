@@ -41,6 +41,7 @@ module PlaceOS::Auth
           ensure_matching_domain(user_token)
           @user_token = user_token
           @current_user = ::PlaceOS::Model::User.find(user_token.id)
+          Log.context.set(user_id: user_token.id)
           return user_token
         rescue e : Error::Unauthorized
           # The expiry check and `ensure_matching_domain` already raise with
@@ -72,6 +73,7 @@ module PlaceOS::Auth
       end
 
       ensure_matching_domain(user_token)
+      Log.context.set(user_id: user_token.id)
       user_token
     rescue e
       # leave user_token nil if anything failed so retries don't see a

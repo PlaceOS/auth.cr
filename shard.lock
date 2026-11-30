@@ -7,7 +7,7 @@ shards:
 
   action-controller:
     git: https://github.com/spider-gazelle/action-controller.git
-    version: 9.4.3
+    version: 9.5.1
 
   active-model:
     git: https://github.com/spider-gazelle/active-model.git
@@ -103,7 +103,7 @@ shards:
 
   json-schema:
     git: https://github.com/spider-gazelle/json-schema.git
-    version: 2.1.2
+    version: 2.1.4
 
   jwt:
     git: https://github.com/crystal-community/jwt.git

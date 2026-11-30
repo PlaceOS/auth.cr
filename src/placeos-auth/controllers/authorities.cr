@@ -6,6 +6,10 @@ module PlaceOS::Auth
   class Authorities < Application
     base "/auth"
 
+    protected def log_request_identity? : Bool
+      !query_params.has_key?("health")
+    end
+
     # JSON payload returned for a recognised authority. Mirrors the Ruby
     # `authority.as_json(except: [created_at, internals])` plus the
     # `session` / `token_valid` / `production` / `version` decorations.

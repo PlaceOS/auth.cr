@@ -95,6 +95,7 @@ module PlaceOS::Auth
 
       strat = strats.find { |candidate| audiences.any? { |aud| audience_matches?(aud, candidate, authority) } }
       raise Rejected.new("no oauth strat on this authority matches the token audience") unless strat
+      Log.context.set(auth_id: strat.id)
 
       login_host, tenant = entra_tenant(strat) || raise Rejected.new("matching oauth strat is not a single-tenant Entra strat")
 

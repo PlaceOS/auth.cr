@@ -37,23 +37,28 @@ module PlaceOS::Auth
     # has been deleted, or the user has logged out since the session
     # was issued. Clears the cookie in all of those negative cases.
     def session_user : ::PlaceOS::Model::User?
+      return nil if session[SESSION_UID_KEY]?.nil?
+      valid_session_user || remove_session_then_nil
+    end
+
+    # Read-only session validation for request logging and session checks.
+    private def valid_session_user : ::PlaceOS::Model::User?
       sess = session
       uid = sess[SESSION_UID_KEY]?
-      return nil if uid.nil?
-      return remove_session_then_nil unless uid.is_a?(String)
+      return nil unless uid.is_a?(String)
 
       expires = sess[SESSION_EXP_KEY]?
-      return remove_session_then_nil unless expires.is_a?(Int64)
-      return remove_session_then_nil if Time.utc.to_unix > expires
+      return nil unless expires.is_a?(Int64)
+      return nil if Time.utc.to_unix > expires
 
       user = ::PlaceOS::Model::User.find?(uid)
-      return remove_session_then_nil if user.nil?
+      return nil unless user
 
       if (last_logout = user.logged_out_at)
         iat_usec = sess[SESSION_IAT_KEY]?
-        return remove_session_then_nil unless iat_usec.is_a?(Int64)
+        return nil unless iat_usec.is_a?(Int64)
         session_created = Time.unix_ms(iat_usec // 1000)
-        return remove_session_then_nil if session_created < last_logout
+        return nil if session_created < last_logout
       end
 
       user
@@ -86,6 +91,7 @@ module PlaceOS::Auth
       # instead of bouncing through /auth/login. Mirrors the Ruby service,
       # whose `new_session` ended by calling `configure_asset_access`.
       configure_asset_access
+      Log.context.set(user_id: user.id)
     end
 
     # Tears down the current session and clears any cached `current_user`.

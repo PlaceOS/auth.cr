@@ -58,6 +58,7 @@ module PlaceOS::Auth::ExternalProviders
     if strat.nil?
       raise ::MultiAuth::Exception.new("unknown oauth strategy: #{provider_id.inspect}")
     end
+    Log.context.set(auth_id: strat.id)
 
     ::MultiAuth::Provider::GenericOAuth2.new(
       provider_name: OAUTH2_PROVIDER,
@@ -139,6 +140,7 @@ module PlaceOS::Auth::ExternalProviders
     if strat.nil?
       raise ::MultiAuth::Exception.new("unknown saml strategy: #{provider_id.inspect}")
     end
+    Log.context.set(auth_id: strat.id)
     build_saml(redirect_uri, strat)
   end
 

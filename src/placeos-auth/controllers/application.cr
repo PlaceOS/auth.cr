@@ -55,6 +55,24 @@ module PlaceOS::Auth
       )
 
       response.headers["X-Request-ID"] = request_id
+
+      set_request_identity_context if context.auth_log_domain && log_request_identity?
+    end
+
+    protected def log_request_identity? : Bool
+      true
+    end
+
+    private def set_request_identity_context : Nil
+      authority = current_authority rescue nil
+      return unless authority
+
+      Log.context.set(authority_id: authority.id)
+
+      user = valid_session_user rescue nil
+      if user && !user.deleted && user.authority_id == authority.id
+        Log.context.set(user_id: user.id)
+      end
     end
 
     # ----- Error handlers -----

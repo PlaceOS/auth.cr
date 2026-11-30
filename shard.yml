@@ -10,7 +10,7 @@ dependencies:
   # Server framework
   action-controller:
     github: spider-gazelle/action-controller
-    version: ">= 8.1"
+    version: ">= 9.5.1"
 
   # PostgreSQL ORM
   pg-orm:

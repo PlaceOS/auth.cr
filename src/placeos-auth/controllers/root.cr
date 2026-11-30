@@ -5,6 +5,10 @@ module PlaceOS::Auth
   class Root < Application
     base "/auth"
 
+    protected def log_request_identity? : Bool
+      false
+    end
+
     @[AC::Route::GET("/healthz")]
     def healthz : NamedTuple(status: String, app: String, version: String)
       {status: "ok", app: APP_NAME, version: VERSION}

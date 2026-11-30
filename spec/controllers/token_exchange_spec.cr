@@ -122,11 +122,15 @@ module PlaceOS::Auth
 
     describe "accepted subject tokens" do
       it "exchanges an Office add-in token for a PlaceOS token pair" do
-        make_strat.call({} of String => Array(String))
+        strat = make_strat.call({} of String => Array(String))
         app = make_app.call(false)
         user_oid = oid.call
 
-        result = exchange.call(app, entra_token.call({"oid" => user_oid, "upn" => "#{user_oid}@example.onmicrosoft.com"} of String => String | Int64 | Nil, signing_key), no_extra)
+        result = ::Log.with_context do
+          response = exchange.call(app, entra_token.call({"oid" => user_oid, "upn" => "#{user_oid}@example.onmicrosoft.com"} of String => String | Int64 | Nil, signing_key), no_extra)
+          ::Log.context.metadata[:auth_id].raw.should eq strat.id
+          response
+        end
         result.status_code.should eq 200
         result.headers["Cache-Control"].should contain("no-store")
 

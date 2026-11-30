@@ -53,7 +53,7 @@ module PlaceOS::Auth
 
   ActionController::Server.before(
     ActionController::ErrorHandler.new(Auth.production?, ["X-Request-ID"]),
-    ActionController::LogHandler.new(LOG_FILTERS, ms: true),
+    RequestLogHandler.new(LOG_FILTERS, ms: true),
   )
 
   # Session cookie. Path is locked to `/auth` so the cookie is never sent

@@ -83,7 +83,7 @@ shards:
 
   google:
     git: https://github.com/placeos/google.git
-    version: 3.5.0
+    version: 3.5.1
 
   habitat:
     git: https://github.com/luckyframework/habitat.git
@@ -131,7 +131,7 @@ shards:
 
   openssl_ext:
     git: https://github.com/spider-gazelle/openssl_ext.git
-    version: 2.10.0
+    version: 2.11.0
 
   pars:
     git: https://github.com/spider-gazelle/pars.git
@@ -159,7 +159,7 @@ shards:
 
   placeos-models:
     git: https://github.com/placeos/models.git
-    version: 9.125.0
+    version: 9.126.0
 
   pool:
     git: https://github.com/ysbaddaden/pool.git

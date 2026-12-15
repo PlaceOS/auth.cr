@@ -64,7 +64,7 @@ module PlaceOS::Auth
 
       identity = begin
         SSO.verify(provider, provider.exchange(code, SSO.redirect_uri), stored.nonce)
-      rescue ex : SSO::Error | IO::Error | JSON::ParseException
+      rescue ex : SSO::Error | IO::Error | OpenSSL::Error | JSON::ParseException
         Log.warn(exception: ex) { {action: "platform_sso.callback", message: "sign in could not be verified", provider: provider.id} }
         return refuse("invalid_token", host)
       end

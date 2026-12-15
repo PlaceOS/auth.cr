@@ -61,6 +61,9 @@ clients can flip over without changes.
 | `GET` | `/auth/userinfo` | OIDC `userinfo` (Bearer-gated) |
 | `GET` | `/.well-known/openid-configuration` | OIDC discovery |
 | `GET` | `/.well-known/oauth-authorization-server` | RFC 8414 metadata (same document) |
+| `GET` | `/auth/platform[/:provider]` | Platform Google / Microsoft sign in kickoff (chooser when both are enabled) |
+| `GET` | `/auth/platform/callback` | Platform IdP callback, served on `PLATFORM_SSO_HOST` only |
+| `GET` | `/auth/platform/complete` | Redeems the platform sign in ticket on the tenant host |
 
 ## Microsoft Entra token exchange
 
@@ -106,6 +109,39 @@ The user is resolved exactly as an SSO login through that strat would
 resolve them (`UserAuthLookup` on `oid`, then email, then auto-create). If
 the user has no unexpired Graph token, one is requested on their behalf
 (OAuth 2.0 on-behalf-of) and stored on the user. This step is best-effort.
+
+## Platform Google / Microsoft sign in
+
+Tenants without an OAuth strategy of their own (self-service tenants) can
+sign in with PlaceOS's own Google and Entra (multi-tenant, `organizations`)
+apps. Neither IdP accepts wildcard redirect URIs, so every tenant shares one
+callback, `https://<PLATFORM_SSO_HOST>/auth/platform/callback`, the only
+redirect URI registered on those apps.
+
+1. `GET /auth/platform/:provider?continue=/path` on the tenant host stores
+   `{authority, provider, nonce, continue}` in Redis under a random state
+   (10 minutes, single use) and redirects to the IdP.
+2. The callback redeems the state, exchanges the code and verifies the
+   id_token: signature against the keys of the pinned issuer
+   (`https://accounts.google.com`, or `https://login.microsoftonline.com/<tid>/v2.0`
+   where `<tid>` is the token's `tid`), `aud`, `exp` and `nonce`. The Google
+   `hd` / Microsoft `tid` must be listed for the authority. It then stores a
+   ticket in Redis (60 seconds, single use) and redirects to
+   `https://<authority domain>/auth/platform/complete?ticket=...`.
+3. The tenant redeems the ticket, which must belong to its authority and to
+   the browser that started the sign in, maps the user (`UserAuthLookup`
+   `platform_<provider>`, then an existing user with the same email, then a
+   new non-admin user) and starts the session.
+
+Each authority enables providers in `internals["platform_sso"]`; a provider
+is enabled only with a non-empty list:
+
+```json
+{"google": {"hosted_domains": ["acme.com"]}, "microsoft": {"tenants": ["<tenant id>"]}}
+```
+
+`GET /auth/platform` redirects to the only enabled provider, or offers a
+choice. Refusals redirect to `/auth/failure?error=<reason>`.
 
 ## Implicit grant
 
@@ -195,6 +231,9 @@ Administrator-registered applications see the consent screen unless
 | `MCP_REGISTRATION_LIMIT` | `10` | New dynamic client registrations allowed per hour (per process). Registrations matching an existing client are reused and don't count. |
 | `MCP_CLIENT_ID_HOSTS` | _(unset)_ | Comma separated hosts allowed to serve client ID metadata documents (e.g. `claude.ai,vscode.dev`). Unset allows any public https host. |
 | `PLACE_URI` | _(unset)_ | Base URL used when a legacy `X-API-Key` validation needs to round-trip to the core engine. |
+| `PLATFORM_SSO_HOST` | _(unset)_ | Host serving `/auth/platform/callback` for platform Google / Microsoft sign in (e.g. `login.access.placeos.run`). Unset disables platform sign in. Requires `REDIS_URL`. |
+| `PLATFORM_GOOGLE_CLIENT_ID` / `PLATFORM_GOOGLE_CLIENT_SECRET` | _(unset)_ | PlaceOS's Google OAuth app. Unset disables platform Google sign in. |
+| `PLATFORM_MICROSOFT_CLIENT_ID` / `PLATFORM_MICROSOFT_CLIENT_SECRET` | _(unset)_ | PlaceOS's multi-tenant Entra app. Unset disables platform Microsoft sign in. |
 
 ## Run
 

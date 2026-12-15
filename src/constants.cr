@@ -111,6 +111,16 @@ module PlaceOS::Auth
     end
   end
 
+  # Platform Google / Microsoft sign in (`/auth/platform`), see
+  # `Utils::PlatformSSO`. `PLATFORM_SSO_HOST` is the one host registered on
+  # the platform's IdP apps (`https://<host>/auth/platform/callback`).
+  # Requires `REDIS_URL`; a provider without credentials is disabled.
+  PLATFORM_SSO_HOST                = ENV["PLATFORM_SSO_HOST"]?.presence.try(&.downcase)
+  PLATFORM_GOOGLE_CLIENT_ID        = ENV["PLATFORM_GOOGLE_CLIENT_ID"]?.presence
+  PLATFORM_GOOGLE_CLIENT_SECRET    = ENV["PLATFORM_GOOGLE_CLIENT_SECRET"]?.presence
+  PLATFORM_MICROSOFT_CLIENT_ID     = ENV["PLATFORM_MICROSOFT_CLIENT_ID"]?.presence
+  PLATFORM_MICROSOFT_CLIENT_SECRET = ENV["PLATFORM_MICROSOFT_CLIENT_SECRET"]?.presence
+
   # OIDC issuer claim. Kept as "POS" so existing services keep validating
   # tokens issued before the cutover.
   JWT_ISSUER = ENV["JWT_ISSUER"]? || "POS"

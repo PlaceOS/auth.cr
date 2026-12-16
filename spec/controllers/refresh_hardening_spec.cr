@@ -53,12 +53,12 @@ module PlaceOS::Auth
     refresh = ->(app : ::PlaceOS::Model::DoorkeeperApplication, refresh_token : String, secret : String) {
       client.post("/auth/token", headers: HTTP::Headers{
         "Host" => "localhost", "Content-Type" => "application/x-www-form-urlencoded",
-      }, body: URI::Params.build { |fp|
+      }, body: URI::Params.build do |fp|
         fp.add("grant_type", "refresh_token")
         fp.add("client_id", app.uid.as(String))
         fp.add("client_secret", secret)
         fp.add("refresh_token", refresh_token)
-      })
+      end)
     }
 
     # Credential shapes auth.cr did not mint live in the shared fixture
@@ -157,6 +157,34 @@ module PlaceOS::Auth
       user.try &.destroy
     end
 
+    it "redeems an existing grant after credential backfill and refreshes its replacement" do
+      user = make_user.call(false, false)
+      app = make_app.call(true)
+      app_id = app.id.as(Int64)
+      original_secret = app.secret
+      db = PgORM::Database.pool
+      db.exec("UPDATE oauth_applications SET secret = $1 WHERE id = $2", args: [original_secret, app_id])
+      grant = seed_doorkeeper_row.call(app_id, user.id.as(String), "public", false)
+
+      ::PlaceOS::Model::CredentialMigration.backfill!(db)
+      stored = db.query_one("SELECT secret FROM oauth_applications WHERE id = $1", args: [app_id], as: String)
+      stored.should start_with(::PlaceOS::Model::Credentials::PREFIX)
+      app.reload!.secret.should eq original_secret
+
+      result = refresh.call(app, grant, original_secret)
+      result.status_code.should eq 200
+      row_revoked.call(grant).should be_true
+      replacement = JSON.parse(result.body)["refresh_token"].as_s
+      renewed = refresh.call(app, replacement, original_secret)
+      renewed.status_code.should eq 200
+      claims = decode.call(JSON.parse(renewed.body)["access_token"].as_s)
+      claims["sub"].as_s.should eq user.id.as(String)
+      scopes_of.call(claims).should eq ["public"]
+    ensure
+      app.try &.destroy
+      user.try &.destroy
+    end
+
     it "heals a scope-less Doorkeeper row to public (resource-owner grant)" do
       user = make_user.call(false, false)
       app = make_app.call(true)
@@ -238,13 +266,13 @@ module PlaceOS::Auth
     spa_refresh = ->(app : ::PlaceOS::Model::DoorkeeperApplication, refresh_token : String) {
       client.post("/auth/oauth/token", headers: HTTP::Headers{
         "Host" => "localhost", "Content-Type" => "application/x-www-form-urlencoded",
-      }, body: URI::Params.build { |fp|
+      }, body: URI::Params.build do |fp|
         fp.add("grant_type", "refresh_token")
         fp.add("client_id", app.uid.as(String))
         fp.add("redirect_uri", app.redirect_uri.as(String))
         fp.add("refresh_token", refresh_token)
         # deliberately no client_secret, no scope
-      })
+      end)
     }
 
     it "refreshes from the literal ts-client request (no secret, no scope, oauth alias)" do

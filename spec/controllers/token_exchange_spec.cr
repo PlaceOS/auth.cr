@@ -56,7 +56,7 @@ module PlaceOS::Auth
     oid = -> { UUID.random.to_s }
 
     # A v1 Office add-in SSO token, as Outlook hands it over.
-    entra_token = ->(overrides : Hash(String, String | Int64 | Nil), key : String) {
+    entra_token = ->(overrides : Hash(String, (String | Int64)?), key : String) {
       now = Time.utc.to_unix
       claims = {
         "aud"         => "api://localhost/#{entra_client}",
@@ -72,7 +72,7 @@ module PlaceOS::Auth
         "given_name"  => "FNU",
         "family_name" => "LNU",
         "upn"         => "exchange-user@example.onmicrosoft.com",
-      } of String => String | Int64 | Nil
+      } of String => (String | Int64)?
       overrides.each { |claim, value| value.nil? ? claims.delete(claim) : (claims[claim] = value) }
       JWT.encode(claims, key, JWT::Algorithm::RS256, kid: kid, x5t: kid)
     }
@@ -95,7 +95,7 @@ module PlaceOS::Auth
     }
 
     no_extra = {} of String => String
-    no_override = {} of String => String | Int64 | Nil
+    no_override = {} of String => (String | Int64)?
 
     before_each do
       WebMock.reset
@@ -127,7 +127,7 @@ module PlaceOS::Auth
         user_oid = oid.call
 
         result = ::Log.with_context do
-          response = exchange.call(app, entra_token.call({"oid" => user_oid, "upn" => "#{user_oid}@example.onmicrosoft.com"} of String => String | Int64 | Nil, signing_key), no_extra)
+          response = exchange.call(app, entra_token.call({"oid" => user_oid, "upn" => "#{user_oid}@example.onmicrosoft.com"} of String => (String | Int64)?, signing_key), no_extra)
           ::Log.context.metadata[:auth_id].raw.should eq strat.id
           response
         end
@@ -164,7 +164,7 @@ module PlaceOS::Auth
         lookup.user_id = existing.id.as(String)
         lookup.save!
 
-        result = exchange.call(app, entra_token.call({"oid" => user_oid} of String => String | Int64 | Nil, signing_key), no_extra)
+        result = exchange.call(app, entra_token.call({"oid" => user_oid} of String => (String | Int64)?, signing_key), no_extra)
         result.status_code.should eq 200
         decode.call(JSON.parse(result.body)["access_token"].as_s)["sub"].as_s.should eq existing.id
       end
@@ -176,7 +176,7 @@ module PlaceOS::Auth
         token = entra_token.call({
           "aud" => entra_client, "iss" => v2_issuer, "ver" => "2.0",
           "upn" => nil, "preferred_username" => "v2-user@example.onmicrosoft.com",
-        } of String => String | Int64 | Nil, signing_key)
+        } of String => (String | Int64)?, signing_key)
         result = exchange.call(app, token, no_extra)
         result.status_code.should eq 200
         decode.call(JSON.parse(result.body)["access_token"].as_s)["u"]["e"].as_s.should eq "v2-user@example.onmicrosoft.com"
@@ -191,9 +191,14 @@ module PlaceOS::Auth
           body: {access_token: "graph-access", refresh_token: "graph-refresh", token_type: "Bearer", expires_in: 3600}.to_json,
         )
 
-        result = exchange.call(app, entra_token.call({"oid" => oid.call} of String => String | Int64 | Nil, signing_key), no_extra)
+        result = exchange.call(app, entra_token.call({"oid" => oid.call} of String => (String | Int64)?, signing_key), no_extra)
         result.status_code.should eq 200
         user = ::PlaceOS::Model::User.find!(decode.call(JSON.parse(result.body)["access_token"].as_s)["sub"].as_s)
+        stored = PgORM::Database.pool.query_one(
+          %(SELECT access_token, refresh_token FROM "user" WHERE id = $1),
+          args: [user.id.as(String)], as: {String, String},
+        )
+        stored.each { |value| value.should start_with(::PlaceOS::Model::Credentials::PREFIX) }
         user.access_token.should eq "graph-access"
         user.refresh_token.should eq "graph-refresh"
       end
@@ -202,7 +207,7 @@ module PlaceOS::Auth
         make_strat.call({} of String => Array(String))
         app = make_app.call(false)
         WebMock.stub(:post, token_url).to_return(status: 400, body: %({"error":"invalid_grant"}))
-        result = exchange.call(app, entra_token.call({"oid" => oid.call} of String => String | Int64 | Nil, signing_key), no_extra)
+        result = exchange.call(app, entra_token.call({"oid" => oid.call} of String => (String | Int64)?, signing_key), no_extra)
         result.status_code.should eq 200
       end
 
@@ -215,14 +220,14 @@ module PlaceOS::Auth
     describe "refused subject tokens" do
       refused = {
         "signed by a key the tenant does not publish" => {no_override, attacker_key},
-        "issued by a look-alike host"                 => { {"iss" => "https://evilmicrosoftonline.com/#{tenant}/"} of String => String | Int64 | Nil, signing_key },
-        "issued by another tenant"                    => { {"iss" => "https://sts.windows.net/72f988bf-86f1-41af-91ab-2d7cd011db47/", "tid" => "72f988bf-86f1-41af-91ab-2d7cd011db47"} of String => String | Int64 | Nil, signing_key },
-        "whose tid disagrees with the issuer"         => { {"tid" => "72f988bf-86f1-41af-91ab-2d7cd011db47"} of String => String | Int64 | Nil, signing_key },
-        "minted for Microsoft Graph"                  => { {"aud" => "00000003-0000-0000-c000-000000000000"} of String => String | Int64 | Nil, signing_key },
-        "minted for another host's App ID URI"        => { {"aud" => "api://evil.example.com/#{entra_client}"} of String => String | Int64 | Nil, signing_key },
-        "that is app-only (no scp)"                   => { {"scp" => nil, "roles" => "Calendars.ReadWrite"} of String => String | Int64 | Nil, signing_key },
-        "that has expired"                            => { {"exp" => Time.utc.to_unix - 600} of String => String | Int64 | Nil, signing_key },
-        "that has no exp"                             => { {"exp" => nil} of String => String | Int64 | Nil, signing_key },
+        "issued by a look-alike host"                 => { {"iss" => "https://evilmicrosoftonline.com/#{tenant}/"} of String => (String | Int64)?, signing_key },
+        "issued by another tenant"                    => { {"iss" => "https://sts.windows.net/72f988bf-86f1-41af-91ab-2d7cd011db47/", "tid" => "72f988bf-86f1-41af-91ab-2d7cd011db47"} of String => (String | Int64)?, signing_key },
+        "whose tid disagrees with the issuer"         => { {"tid" => "72f988bf-86f1-41af-91ab-2d7cd011db47"} of String => (String | Int64)?, signing_key },
+        "minted for Microsoft Graph"                  => { {"aud" => "00000003-0000-0000-c000-000000000000"} of String => (String | Int64)?, signing_key },
+        "minted for another host's App ID URI"        => { {"aud" => "api://evil.example.com/#{entra_client}"} of String => (String | Int64)?, signing_key },
+        "that is app-only (no scp)"                   => { {"scp" => nil, "roles" => "Calendars.ReadWrite"} of String => (String | Int64)?, signing_key },
+        "that has expired"                            => { {"exp" => Time.utc.to_unix - 600} of String => (String | Int64)?, signing_key },
+        "that has no exp"                             => { {"exp" => nil} of String => (String | Int64)?, signing_key },
       }
 
       refused.each do |label, (overrides, key)|

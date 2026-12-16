@@ -22,7 +22,6 @@ dependencies:
   # master like the rest of the PlaceOS stack.
   placeos-models:
     github: placeos/models
-    branch: fix/settings-at-rest
 
   # OAuth2 client (replaces OmniAuth :oauth2 / :developer)
   # NOTE: must match the source `multi_auth_saml` pins transitively

@@ -72,8 +72,6 @@ services:
   migrator:
     build:
       context: ${PWD}/spec/migration
-      args:
-        PLACEOS_MODELS_REF: fix/settings-at-rest
     container_name: auth-migrator
     depends_on:
       postgres:

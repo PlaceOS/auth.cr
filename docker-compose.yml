@@ -50,7 +50,7 @@ services:
     restart: always
     hostname: redis
     healthcheck:
-      test: redis-cli ping
+      test: keydb-cli ping
     ports:
       - 6379:6379
 
